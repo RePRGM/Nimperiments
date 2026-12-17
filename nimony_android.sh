@@ -11,6 +11,7 @@ TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
 CLANG="$TOOLCHAIN/aarch64-linux-android${API}-clang"
 NIMONY_DIR="$HOME/.local/opt/nimony"
 WORKDIR="$HOME/nimony-android-poc"
+OUTPUT="$WORKDIR/nimony_test"
 DEVICE_PATH="/data/local/tmp/nimony_test"
 
 # ---------- 1. Verify prerequisites ----------
@@ -60,24 +61,23 @@ EOF
 # ---------- 5. Compile and link for Android (PIE) ----------
 echo "Building for Android AArch64 (PIE)..."
 "$NIMONY_DIR/bin/nimony" n -d:useLibc --cpu:arm64 \
+  -o:"$OUTPUT" \
   --passL:"-pie" \
   --passL:"$WORKDIR/errno_stub.o" \
   --linker:"$CLANG" \
   test.nim
 
-# Locate the produced binary (nifmake puts it under nimcache/n/<hash>/test)
-BIN=$(find nimcache -type f -name test | head -n 1)
-[ -n "$BIN" ] || { echo "Built binary not found"; exit 1; }
-echo "Built: $BIN"
+[ -f "$OUTPUT" ] || { echo "Built binary not found at $OUTPUT"; exit 1; }
+echo "Built: $OUTPUT"
 
-# ---------- 6. Verify ELF (should now be DYN, not EXEC) ----------
+# ---------- 6. Verify ELF ----------
 echo "Verifying ELF..."
-"$TOOLCHAIN/llvm-readelf" -h "$BIN" | grep -E "Class|Machine|Type"
-"$TOOLCHAIN/llvm-readelf" -d "$BIN" | grep NEEDED
+"$TOOLCHAIN/llvm-readelf" -h "$OUTPUT" | grep -E "Class|Machine|Type"
+"$TOOLCHAIN/llvm-readelf" -d "$OUTPUT" | grep NEEDED
 
 # ---------- 7. Push and run on device ----------
 echo "Pushing to device..."
-adb push "$BIN" "$DEVICE_PATH"
+adb push "$OUTPUT" "$DEVICE_PATH"
 adb shell chmod +x "$DEVICE_PATH"
 echo "Running on device:"
 adb shell "$DEVICE_PATH"
